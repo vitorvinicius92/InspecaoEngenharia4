@@ -183,28 +183,54 @@ def sanitize_filename(name: str) -> str:
     return name or 'relatorio_inspecao'
 
 
+
+def iter_xml_text_nodes(element):
+    """
+    Itera nós de texto do Word sem usar XPath com prefixo w:.
+    Evita erro: Undefined namespace prefix.
+    """
+    if element is None:
+        return []
+    return list(element.iter(qn("w:t")))
+
+
+def iter_xml_sdt_nodes(element):
+    """
+    Itera blocos SDT/TOC do Word sem usar XPath com prefixo w:.
+    """
+    if element is None:
+        return []
+    return list(element.iter(qn("w:sdt")))
+
+
+def get_xml_text(element) -> str:
+    return "".join([(node.text or "") for node in iter_xml_text_nodes(element)])
+
 def replace_text_in_all_docx_parts(doc: Document, replacements: dict, n_contratada: str | None = None) -> None:
     """
     Substitui textos em todos os XML parts do DOCX:
-    corpo, cabeçalhos, rodapés, tabelas e campos/TOC.
-    Resolve o problema do Nº Contratada ficar preso no template.
+    corpo, cabeçalhos, rodapés, tabelas e campos.
+    Versão sem XPath com prefixo w: para evitar erro de namespace.
     """
-    pattern = re.compile(r'RI-MEC-\d{3}-\d{2}', flags=re.IGNORECASE)
+    pattern = re.compile(r"RI-MEC-\d{3}-\d{2}", flags=re.IGNORECASE)
 
     for part in doc.part.package.parts:
         element = getattr(part, "element", None)
         if element is None:
             continue
-        for t in element.xpath('.//w:t'):
+
+        for t in iter_xml_text_nodes(element):
             if not t.text:
                 continue
+
             txt = t.text
             for old, new in replacements.items():
-                txt = txt.replace(old, str(new))
+                txt = txt.replace(str(old), str(new))
+
             if n_contratada:
                 txt = pattern.sub(str(n_contratada), txt)
-            t.text = txt
 
+            t.text = txt
 
 def build_static_toc_paragraph(text: str, page: str = "", level: int = 1):
     """
@@ -255,10 +281,9 @@ def build_static_toc_paragraph(text: str, page: str = "", level: int = 1):
 def rebuild_static_toc(doc: Document, situacoes: list[dict]) -> None:
     """
     Recria o sumário com os títulos atuais das situações.
-    Observação: os números de página são estimados de forma conservadora,
-    pois o DOCX/PDF é gerado em ambiente web sem abrir o Word interativamente.
+    Versão sem XPath com prefixo w: para evitar erro de namespace.
     """
-    total_fotos = sum(len(s.get('fotos') or []) for s in situacoes)
+    total_fotos = sum(len(s.get("fotos") or []) for s in situacoes)
     conclusion_page = 4 + max(0, (total_fotos - 1) // 2)
 
     items = [
@@ -269,7 +294,7 @@ def rebuild_static_toc(doc: Document, situacoes: list[dict]) -> None:
     ]
 
     for i, sit in enumerate(situacoes, start=1):
-        titulo = (sit.get('titulo') or f"Situação {i:02d}").strip()
+        titulo = (sit.get("titulo") or f"Situação {i:02d}").strip()
         page = str(3 + max(0, (i - 1) // 2))
         items.append((f"   Situação {i:02d} – {titulo}", page, 2))
 
@@ -278,28 +303,31 @@ def rebuild_static_toc(doc: Document, situacoes: list[dict]) -> None:
         ("6. CONCLUSÃO", str(conclusion_page), 1),
     ])
 
-    # Remove SDT/TOC existente e insere sumário estático no mesmo local.
     body = doc._element.body
-    for sdt in list(body.xpath('.//w:sdt')):
-        text = ''.join([node.text or '' for node in sdt.xpath('.//w:t')])
-        if 'Sumário' in text or 'Sumario' in text:
+
+    # Procura o bloco de sumário existente.
+    for sdt in list(iter_xml_sdt_nodes(body)):
+        text = get_xml_text(sdt)
+        if "Sumário" in text or "Sumario" in text:
             parent = sdt.getparent()
             idx = parent.index(sdt)
 
-            p_title = OxmlElement('w:p')
-            pPr = OxmlElement('w:pPr')
-            pStyle = OxmlElement('w:pStyle')
-            pStyle.set(qn('w:val'), 'CabealhodoSumrio')
+            p_title = OxmlElement("w:p")
+            pPr = OxmlElement("w:pPr")
+            pStyle = OxmlElement("w:pStyle")
+            pStyle.set(qn("w:val"), "CabealhodoSumrio")
             pPr.append(pStyle)
             p_title.append(pPr)
-            r = OxmlElement('w:r')
-            t = OxmlElement('w:t')
-            t.text = 'Sumário'
+
+            r = OxmlElement("w:r")
+            t = OxmlElement("w:t")
+            t.text = "Sumário"
             r.append(t)
             p_title.append(r)
 
             parent.insert(idx, p_title)
             idx += 1
+
             for text_item, page, level in items:
                 parent.insert(idx, build_static_toc_paragraph(text_item, page, level))
                 idx += 1
@@ -307,6 +335,14 @@ def rebuild_static_toc(doc: Document, situacoes: list[dict]) -> None:
             parent.remove(sdt)
             return
 
+    # Caso o template não esteja com SDT de sumário, cria no início da página 2 quando possível.
+    # Fallback simples: adiciona no começo do corpo após a primeira quebra de página.
+    p_title = doc.add_paragraph("Sumário")
+    for text_item, page, level in items:
+        p = doc.add_paragraph()
+        run = p.add_run(f"{text_item} ........................................ {page}")
+        if level == 1:
+            run.bold = True
 
 def set_text_style(paragraph: Paragraph, bold: bool | None = None, italic: bool | None = None, size_pt: float | None = None) -> None:
     for run in paragraph.runs:

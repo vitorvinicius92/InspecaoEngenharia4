@@ -1,9 +1,9 @@
-VERSÃO PROFISSIONAL CORRIGIDA V2
+VERSÃO PROFISSIONAL CORRIGIDA V3
 
 Correção desta versão:
-- Corrigido erro de execução do Streamlit: SyntaxError unterminated f-string/string literal.
-- Função de cabeçalho reescrita de forma segura.
-- Mantidas as melhorias: Nº Contratada, sumário, fotos redimensionadas e acabamento profissional.
+- Corrigido erro ao gerar relatório: Undefined namespace prefix.
+- Funções XML reescritas sem XPath com prefixo w:.
+- Mantidas as correções: Nº Contratada, sumário, fotos, espaçamentos e layout mobile.
 
 Arquivos para subir no GitHub:
 app.py
