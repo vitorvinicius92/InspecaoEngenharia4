@@ -354,8 +354,8 @@ def apply_professional_spacing(doc: Document) -> None:
 
 def fill_header(doc: Document, dados: dict) -> None:
     """
-    Preenche cabeçalhos em todos os tipos de header:
-    normal, primeira página e páginas pares.
+    Preenche os cabeçalhos do template sem recriar a formatação.
+    Corrige Nº Contratada, Nº Vale, Rev., Classificação, Projeto e título superior.
     """
     header_parts = []
     for section in doc.sections:
@@ -364,46 +364,40 @@ def fill_header(doc: Document, dados: dict) -> None:
     for header in header_parts:
         for table in header.tables:
             for cell in iter_unique_cells(table):
-                txt = cell.text
+                txt = cell.text or ""
 
-                if 'CLASSIFICAÇÃO' in txt:
-                    set_cell_text_keep_format(cell, f"CLASSIFICAÇÃO
-{dados['classificacao']}")
+                if "CLASSIFICAÇÃO" in txt:
+                    set_cell_text_keep_format(cell, "CLASSIFICAÇÃO\n" + str(dados.get("classificacao", "")))
 
-                elif 'Nº VALE' in txt:
-                    set_cell_text_keep_format(cell, f"Nº VALE
-{dados['n_vale'] or '-'}")
+                elif "Nº VALE" in txt:
+                    set_cell_text_keep_format(cell, "Nº VALE\n" + str(dados.get("n_vale") or "-"))
 
-                elif 'Nº (CONTRATADA)' in txt or 'CONTRATADA' in txt:
-                    set_cell_text_keep_format(cell, f"Nº (CONTRATADA)
-{dados['n_contratada'] or '-'}")
+                elif "Nº (CONTRATADA)" in txt or "CONTRATADA" in txt:
+                    set_cell_text_keep_format(cell, "Nº (CONTRATADA)\n" + str(dados.get("n_contratada") or "-"))
 
-                elif 'REV.' in txt:
-                    set_cell_text_keep_format(cell, f"REV.
-{dados['rev']}")
+                elif "REV." in txt:
+                    set_cell_text_keep_format(cell, "REV.\n" + str(dados.get("rev", "0")))
 
-                elif 'RELÁTORI' in txt or 'RELATÓRIO INSPEÇÃO ENGENHARIA/QUALIDADE' in txt:
+                elif "RELÁTORI" in txt or "RELATÓRIO INSPEÇÃO ENGENHARIA/QUALIDADE" in txt:
                     linhas = [
-                        dados['fase_projeto'],
-                        dados['area_projeto'],
-                        dados['sub_area'],
-                        dados['nome_projeto'],
+                        str(dados.get("fase_projeto", "")),
+                        str(dados.get("area_projeto", "")),
+                        str(dados.get("sub_area", "")),
+                        str(dados.get("nome_projeto", "")),
                     ]
-                    if dados.get('pep_ls'):
-                        linhas.append(dados['pep_ls'])
-                    linhas.append('RELATÓRIO INSPEÇÃO ENGENHARIA/QUALIDADE')
-                    set_cell_text_keep_format(cell, '
-'.join(linhas))
+                    if dados.get("pep_ls"):
+                        linhas.append(str(dados.get("pep_ls")))
+                    linhas.append("RELATÓRIO INSPEÇÃO ENGENHARIA/QUALIDADE")
+                    set_cell_text_keep_format(cell, "\n".join([l for l in linhas if l]))
 
                 elif (
-                    'EXTRATORES DE METAL' in txt
-                    or 'PROJETO E SE' in txt
-                    or 'EXTRATOR' in txt
-                    or 'SISTEMA' in txt
-                    or 'PROJETO FERRO' in txt
+                    "EXTRATORES DE METAL" in txt
+                    or "PROJETO E SE" in txt
+                    or "EXTRATOR" in txt
+                    or "SISTEMA" in txt
+                    or "PROJETO FERRO" in txt
                 ):
-                    set_cell_text_keep_format(cell, dados['titulo_cabecalho'])
-
+                    set_cell_text_keep_format(cell, str(dados.get("titulo_cabecalho", "")))
 
 def fill_revision_table(doc: Document, dados: dict) -> None:
     if not doc.tables:
